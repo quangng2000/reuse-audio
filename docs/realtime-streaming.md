@@ -34,6 +34,10 @@ make the model faster, guarantee continuous enhanced playback, improve model
 quality, or automatically switch twelve layers to eight. Depth selection remains
 a host decision.
 
+The [call-recovery case study](call-recovery-verification.md) checks what the
+worker may return when a call changes during inference and when enhanced output
+can resume for the new call.
+
 ## Construction and source timeline
 
 ```swift

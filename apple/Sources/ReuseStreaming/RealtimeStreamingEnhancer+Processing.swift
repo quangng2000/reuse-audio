@@ -2,31 +2,31 @@ extension RealtimeStreamingEnhancer {
     /// Processes at most one 320-sample hop. Refresh host ingress between calls.
     /// The host must still revalidate returned tags before rendering: the clock keeps moving.
     public func processNext(playbackPosition: () -> RealtimePlaybackPosition) throws -> RealtimeAudioBlock? {
-        guard observePlayback(playbackPosition()), pending.count >= 320 else { return nil }
-        let nextOutput = latentStart ?? pendingStart!
-        if (!awaitingFirstOutput || needsReset) && fullyExpired(start: nextOutput) { recoverDeadline() }
-        guard pending.count >= 320 else { return nil }
-        if needsReset {
+        guard observePlayback(playbackPosition()) != .ignore, pending.samples.count >= 320 else { return nil }
+        let nextOutput = hops.latentStart ?? pending.start!
+        if (!hops.awaitingFirstOutput || hops.needsReset) && fullyExpired(start: nextOutput) { recoverDeadline() }
+        guard pending.samples.count >= 320 else { return nil }
+        if hops.needsReset {
             let resetGeneration = generation!
             resetModel()
             increase(\.modelResets)
-            needsReset = false
-            awaitingFirstOutput = false
+            hops = hops.afterReset(ready: false)
             // Reset can run synchronous GPU work too. Its entry clock cannot
             // authorize a later push after the generation or deadline changes.
-            guard observePlayback(playbackPosition()), generation == resetGeneration else { return nil }
-            if fullyExpired(start: latentStart ?? pendingStart!) {
+            guard observeCompletion(playbackPosition(), startedIn: resetGeneration) == .keep else { return nil }
+            if fullyExpired(start: hops.latentStart ?? pending.start!) {
                 recoverDeadline()
                 return nil
             }
-            awaitingFirstOutput = true
+            hops = hops.afterReset(ready: true)
         }
-        let pushedStart = pendingStart!
+        let pushedStart = pending.start!
         let pushedGeneration = generation!
-        let outputStart = latentStart
-        let input = Array(pending.prefix(320))
-        pending.removeFirst(320)
-        pendingStart = pending.isEmpty ? nil : pushedStart + 320
+        let outputStart = hops.latentStart
+        let expected = hops.expectedOutputCount()
+        let input = Array(pending.samples.prefix(320))
+        pending.samples.removeFirst(320)
+        pending.start = pending.samples.isEmpty ? nil : pushedStart + 320
         let output: [Float]
         do {
             output = try pushSamples(input)
@@ -35,7 +35,6 @@ extension RealtimeStreamingEnhancer {
             throw error
         }
         let after = playbackPosition()
-        let expected = outputStart == nil ? 0 : 320
         do {
             guard output.allSatisfy({ $0.isFinite }) else { throw RealtimeStreamingError.nonfiniteOutput }
             guard output.count == expected else {
@@ -46,22 +45,19 @@ extension RealtimeStreamingEnhancer {
             inferenceFailed(playback: after)
             throw error
         }
-        latentStart = pushedStart
+        hops = hops.afterPush(start: pushedStart)
         increase(\.processedHops)
-        // A completed output releases the latch even if late; otherwise a slow
-        // stream could remain latched forever and never jump to fresh input.
-        if !output.isEmpty { awaitingFirstOutput = false }
-        guard observePlayback(after), generation == pushedGeneration else {
-            increase(\.discardedOutputSamples, by: UInt64(output.count))
-            return nil
-        }
-        guard let outputStart else { return nil }
-        let prefix = expiredSourcePrefix
-        let removed = prefix > outputStart ? Int(min(UInt64(output.count), prefix - outputStart)) : 0
-        increase(\.discardedOutputSamples, by: UInt64(removed))
-        guard removed < output.count else { return nil }
-        return RealtimeAudioBlock(samples: Array(output.dropFirst(removed)),
-                                  startSample: outputStart + UInt64(removed), generation: pushedGeneration)
+        let observation = observeCompletion(after, startedIn: pushedGeneration)
+        let retained = realtimeOutput(observation, outputStart, expiredSourcePrefix, output)
+        increase(\.discardedOutputSamples, by: UInt64(output.count - retained.samples.count))
+        guard let start = retained.start else { return nil }
+        return RealtimeAudioBlock(samples: retained.samples, startSample: start, generation: pushedGeneration)
+    }
+
+    private func observeCompletion(_ position: RealtimePlaybackPosition,
+                                   startedIn generation: UInt64) -> RealtimeGenerationAction {
+        let observation = observePlayback(position)
+        return realtimeCompletionAction(observation, generation, position.generation)
     }
 
     private func inferenceFailed(playback: RealtimePlaybackPosition) {

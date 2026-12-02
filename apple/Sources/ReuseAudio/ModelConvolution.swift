@@ -37,16 +37,19 @@ extension ReuseModel {
 
     private func convolutionTiles(_ x: MLXArray, _ kernel: MLXArray, _ prefix: String,
                                   _ settings: ConvolutionSettings, _ receptive: Int) -> [MLXArray] {
-        let count = (x.dim(1)-receptive)/settings.stride.first + 1
+        let inputRows = x.dim(1)
+        let stride = settings.stride.first
+        let count = ConvolutionTile.outputCount(inputRows: inputRows, receptive: receptive, stride: stride)
         var tiles = [MLXArray]()
-        for start in Swift.stride(from: 0, to: count, by: 32) {
-            let rows = min(32, count-start)
-            let lo = start*settings.stride.first
-            let hi = lo + (rows-1)*settings.stride.first + receptive
-            let y = conv2d(x[0..., lo..<hi, 0..., 0...], kernel,
+        var start = 0
+        while start < count {
+            let tile = ConvolutionTile.next(outputStart: start, outputCount: count, inputRows: inputRows,
+                                            receptive: receptive, stride: stride)
+            let y = conv2d(x[0..., tile.inputStart..<tile.inputEnd, 0..., 0...], kernel,
                            stride: settings.stride, dilation: settings.dilation) + w(prefix + ".bias")
             eval(y)
             tiles.append(y)
+            start = tile.outputEnd
         }
         return tiles
     }

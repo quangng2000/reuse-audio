@@ -42,9 +42,9 @@ struct StreamingSession {
                                        limit: Int) throws -> [Float] {
         do {
             let output = try frames.flatMap { try renderOne($0, render: render) }
-            let retained = Array(output.prefix(limit))
-            emittedSamples += retained.count
-            return retained
+            let retained = streamingRetainOutput(output, limit: limit, emitted: emittedSamples)
+            emittedSamples = retained.emitted
+            return retained.samples
         } catch {
             status = .failed
             throw error

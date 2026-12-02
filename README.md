@@ -104,6 +104,10 @@ It preserved diagnostic audio but showed **no reliable speedup on M4 Pro**;
 the original offline implementation remains the default. See the
 [offline measurements and reproduction steps](docs/offline-metal-optimization.md).
 
+The [LemmaSwift case study](docs/lemmaswift-case-study.md) verifies Apple
+frame scheduling, offline tile coverage, and live deadline recovery. It
+reports checkpoint-backed GPU timings alongside the formal results.
+
 ## Licenses and attribution
 
 The products have **different licenses**. [OpenMDW-1.1](LICENSE) covers the
