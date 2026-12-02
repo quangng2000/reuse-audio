@@ -57,6 +57,9 @@ package's pinned MLX Swift 0.29.1. GPU inference was outside this run.
 
 ## Where verification stops
 
+The [pain-point report](PAINPOINT.md) records the arithmetic hints this proof
+needed and the parts of the MLX caller that still need review when it changes.
+
 PR #92 can translate the integer methods and stored fields of a Swift struct.
 The original arithmetic was inside a method that slices an `MLXArray`, so this
 branch moves it into an internal value type. The shipping loop passes its
