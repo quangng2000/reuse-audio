@@ -152,7 +152,8 @@ for the arm64 iOS Simulator.
 
 The proof uses the unmodified LemmaSwift `brownfield-ios` commit
 `40046d877f0357615e356dfcc13d4670429c19bc` with Dafny 4.11.0 and Z3 4.14.1.
-Use the commands from the root of this checkout on macOS.
+The LemmaSwift checkout requires GitHub access to its repository. Run the
+commands from the root of the RE-USE Audio checkout on macOS.
 
 ```sh
 verifier_dir=$(mktemp -d)
@@ -164,6 +165,9 @@ export LEMMASWIFT_DAFNY="$verifier_dir/dafny-tools/bin/dafny"
 export LEMMASWIFT="$(swift build --package-path "$verifier_dir/tools" --show-bin-path)/lemmaswift"
 bash apple/Verification/check.sh
 ```
+
+Run `bash apple/Verification/CallRecovery/test-coordinator.sh` to exercise
+the coordinator with the injected renderer using Swift alone.
 
 Run the GPU replay separately with Xcode and Apple silicon. It uses a
 synthetic PCM signal and the repository’s SHA-pinned streaming model.
