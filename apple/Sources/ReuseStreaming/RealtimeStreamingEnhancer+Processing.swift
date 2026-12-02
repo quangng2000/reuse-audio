@@ -49,9 +49,7 @@ extension RealtimeStreamingEnhancer {
         increase(\.processedHops)
         let observation = observeCompletion(after, startedIn: pushedGeneration)
         let prefix = expiredSourcePrefix
-        let expired = outputStart.map { start in
-            prefix > start ? Int(min(UInt64(output.count), prefix - start)) : 0
-        } ?? 0
+        let expired = outputStart.map { realtimeExpiredCount($0, prefix, output.count) } ?? 0
         let removed = realtimeDiscardCount(observation, outputStart != nil, output.count, expired)
         increase(\.discardedOutputSamples, by: UInt64(removed))
         guard let outputStart, removed < output.count else { return nil }

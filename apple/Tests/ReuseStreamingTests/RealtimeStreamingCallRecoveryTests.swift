@@ -2,6 +2,21 @@ import XCTest
 @testable import ReuseStreaming
 
 extension RealtimeStreamingTests {
+    func testInFlightPlaybackJumpToUInt64MaxDiscardsOneCompletedHop() throws {
+        let engine = RealtimeTestEngine()
+        let stream = try makeStream(engine, delay: 0)
+        var clock = position()
+        try stream.submit(block(0))
+        XCTAssertNil(try stream.processNext { clock })
+
+        try stream.submit(block(320))
+        engine.onPush = { clock = self.position(.max) }
+        XCTAssertNil(try stream.processNext { clock })
+        XCTAssertEqual(engine.pushCount, 2)
+        XCTAssertEqual(stream.statistics.processedHops, 2)
+        XCTAssertEqual(stream.statistics.discardedOutputSamples, 320)
+    }
+
     func testTwoFreshHopsRecoverAfterInFlightSwitchAcrossSignedBoundary() throws {
         let engine = RealtimeTestEngine()
         let stream = try makeStream(engine, delay: 640)

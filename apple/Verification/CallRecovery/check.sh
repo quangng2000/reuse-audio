@@ -2,50 +2,67 @@
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
-source_file="$here/../../Sources/ReuseStreaming/RealtimeCallPolicy.swift"
+production="$here/../../Sources/ReuseStreaming"
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 verifier=${LEMMASWIFT:-lemmaswift}
 dafny_bin=${LEMMASWIFT_DAFNY:-dafny}
 
-"$verifier" check "$source_file" --output "$scratch/RealtimeCallPolicy.dfy"
-theorems=()
-for proof in "$here"/*.dfy; do
-    target="$scratch/${proof##*/}"
-    cp "$proof" "$target"
-    theorems+=("$target")
-done
-"$dafny_bin" verify --verification-time-limit 30 "${theorems[@]}"
-"$dafny_bin" audit "$scratch/RealtimeCallPolicy.dfy" "${theorems[@]}" | tee "$scratch/audit.txt"
+# Keep generated proofs and the manifest in scratch. The positive run reads
+# the shipping Swift files through the same relative paths as the checked-in config.
+proofs="$scratch/Verification/CallRecovery"
+sources="$scratch/Sources/ReuseStreaming"
+mkdir -p "$proofs" "$scratch/Sources"
+ln -s "$production" "$sources"
+config="$proofs/lemmaswift.toml"
+cp "$here/lemmaswift.toml" "$here"/{FreshIngress,CompleteHop,CallRecovery}.dfy "$proofs/"
+"$verifier" check --config "$config"
+"$dafny_bin" audit "$proofs/dfyconfig.toml" | tee "$scratch/audit.txt"
 grep -Fxq 'Dafny auditor completed with 0 findings' "$scratch/audit.txt"
 
-# Change one implementation line, preserving every contract. Translation and
-# typechecking must succeed before a postcondition failure counts as a rejection.
-check_mutation() {
-    local name=$1 original=$2 replacement=$3
-    awk -v original="$original" -v replacement="$replacement" '
-        $0 == original { print replacement; matches++; next }
-        { print }
-        END { if (matches != 1) exit 1 }
-    ' "$source_file" > "$scratch/$name.swift" || {
-        echo "Expected exactly one source line for the $name mutation." >&2
-        exit 1
-    }
-    "$verifier" gen "$scratch/$name.swift" --output "$scratch/$name.dfy"
-    if "$dafny_bin" verify --verification-time-limit 30 "$scratch/$name.dfy" > "$scratch/$name.log" 2>&1; then
+# Apply each mutation to a fresh copy of its original file. The other source
+# and every theorem still participate in the same checked module.
+unlink "$sources"
+mkdir "$sources"
+cp "$production/RealtimeCallPolicy.swift" "$production/RealtimeCallClock.swift" "$sources/"
+require_postcondition_failure() {
+    local file=$1 name=$2
+    if "$verifier" check --config "$config" > "$scratch/mutation.log" 2>&1; then
         echo "Verification accepted the $name mutation." >&2
         exit 1
     fi
-    if ! grep -Fq 'Error: a postcondition could not be proved' "$scratch/$name.log" ||
-       ! grep -Eq '^Dafny program verifier finished with [0-9]+ verified, [1-9][0-9]* errors?$' "$scratch/$name.log"; then
-        cat "$scratch/$name.log" >&2
+    if ! grep -Eq "${file}[.]dfy\([0-9]+,[0-9]+\): Error: a postcondition could not be proved" "$scratch/mutation.log" ||
+       ! grep -Eq '^Dafny program verifier finished with [0-9]+ verified, [1-9][0-9]* errors?$' "$scratch/mutation.log"; then
+        cat "$scratch/mutation.log" >&2
         exit 1
     fi
     echo "Dafny rejected the $name mutation."
 }
 
-check_mutation PublishStaleAudio \
+check_mutation() {
+    local file=$1 name=$2 original=$3 replacement=$4
+    awk -v original="$original" -v replacement="$replacement" '
+        $0 == original { print replacement; matches++; next }
+        { print }
+        END { if (matches != 1) exit 1 }
+    ' "$production/$file.swift" > "$sources/$file.swift" || {
+        echo "Expected exactly one source line for the $name mutation." >&2
+        exit 1
+    }
+    require_postcondition_failure "$file" "$name"
+    cp "$production/$file.swift" "$sources/$file.swift"
+}
+
+check_mutation RealtimeCallPolicy PublishStaleAudio \
     '    if observation != .keep || !hasOrigin { return outputCount }' \
     '    if !hasOrigin { return outputCount }'
-check_mutation DropHealthyAudio '    return expired' '    return outputCount'
-check_mutation KeepOldQueue '        samples = []' '        // Leave the old samples queued.'
+check_mutation RealtimeCallPolicy DropHealthyAudio '    return expired' '    return outputCount'
+check_mutation RealtimeCallPolicy KeepOldQueue '        samples = []' '        // Leave the old samples queued.'
+check_mutation RealtimeCallPolicy AcceptOlderGeneration \
+    '    if incoming < active { return .ignore }' '    if incoming < active { return .keep }'
+check_mutation RealtimeCallClock PublishWrappedEnd \
+    '    if overflow { return nil }' '    if overflow { return end }'
+check_mutation RealtimeCallClock ExpireDuringDelay \
+    '    return playback > offset ? playback - offset : 0' '    return playback > offset ? playback - offset : playback'
+check_mutation RealtimeCallClock DropEntirePartialHop \
+    '    return age >= UInt64(count) ? count : Int(age)' '    return count'

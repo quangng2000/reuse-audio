@@ -1,17 +1,16 @@
-// Call IDs and sample positions are opaque here. The coordinator supplies the
-// native UInt64 ordering and bounds the expired prefix before converting to Int.
 enum RealtimeGenerationAction: Equatable {
     case ignore, keep, replace
 }
 
 //@ verify
-//@ ensures isOlder ==> \result == .ignore
-//@ ensures !isOlder && active == incoming ==> \result == .keep
-//@ ensures !isOlder && active != incoming ==> \result == .replace
-func realtimeGenerationAction<ID: Equatable>(_ active: ID?, _ incoming: ID,
-                                             _ isOlder: Bool) -> RealtimeGenerationAction {
-    if isOlder { return .ignore }
-    if active == incoming { return .keep }
+//@ ensures active == nil ==> \result == .replace
+//@ ensures active != nil && incoming < active! ==> \result == .ignore
+//@ ensures active == incoming ==> \result == .keep
+//@ ensures active != nil && incoming > active! ==> \result == .replace
+func realtimeGenerationAction(_ active: UInt64?, _ incoming: UInt64) -> RealtimeGenerationAction {
+    guard let active else { return .replace }
+    if incoming < active { return .ignore }
+    if incoming == active { return .keep }
     return .replace
 }
 

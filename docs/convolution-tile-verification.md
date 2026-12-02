@@ -60,7 +60,7 @@ package's pinned MLX Swift 0.29.1. GPU inference was outside this run.
 The [pain-point report](PAINPOINT.md) records the arithmetic hints this proof
 needed and the parts of the MLX caller that still need review when it changes.
 
-PR #92 can translate the integer methods and stored fields of a Swift struct.
+LemmaSwift translates the integer methods and stored fields of the planner.
 The original arithmetic was inside a method that slices an `MLXArray`, so this
 branch moves it into an internal value type. The shipping loop passes its
 returned endpoints directly to the MLX subscript. This keeps one implementation
@@ -78,15 +78,15 @@ accumulation, and enhanced-audio quality need separate evidence.
 ## Reproduce the study
 
 The baseline is [reuse-audio at 1dafc11](https://github.com/quangng2000/reuse-audio/tree/1dafc11fc057d0453300a5d8863ec558e1d6387b).
-The verifier is the [PR #92 head at 62cc47f](https://github.com/midspiral/LemmaSwift/tree/62cc47f7a9f3481abe405fed8fcdc2bc3e801924).
-From this case-study checkout on macOS, use PR #92's installer to select the
+The unchanged tile study also passed on [LemmaSwift’s brownfield-ios branch at 40046d8](https://github.com/midspiral/LemmaSwift/tree/40046d877f0357615e356dfcc13d4670429c19bc).
+From this case-study checkout on macOS, use the verifier’s installer to select the
 same Dafny 4.11.0 and Z3 4.14.1 pair. The check builds its generated Dafny
 file and native executable in a temporary directory.
 
 ```sh
 verifier_dir=$(mktemp -d)
 git clone https://github.com/midspiral/LemmaSwift.git "$verifier_dir"
-git -C "$verifier_dir" checkout --detach 62cc47f7a9f3481abe405fed8fcdc2bc3e801924
+git -C "$verifier_dir" checkout --detach 40046d877f0357615e356dfcc13d4670429c19bc
 swift build --package-path "$verifier_dir/tools" --product lemmaswift
 sh "$verifier_dir/scripts/install-dafny.sh" "$verifier_dir/dafny-tools"
 export LEMMASWIFT_DAFNY="$verifier_dir/dafny-tools/bin/dafny"

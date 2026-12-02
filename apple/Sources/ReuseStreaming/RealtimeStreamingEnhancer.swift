@@ -25,10 +25,11 @@ public final class RealtimeStreamingEnhancer {
     /// Accepts any chunk size. Invalid or overlapping input leaves state unchanged.
     /// Stale generations are discarded; a new generation invalidates the old model stream.
     public func submit(_ block: RealtimeAudioBlock) throws {
-        let (end, overflow) = block.startSample.addingReportingOverflow(UInt64(block.samples.count))
-        guard !overflow else { throw RealtimeStreamingError.sampleRangeOverflow }
+        guard let end = realtimeEnd(block.startSample, block.samples.count) else {
+            throw RealtimeStreamingError.sampleRangeOverflow
+        }
         guard block.samples.allSatisfy({ $0.isFinite }) else { throw RealtimeStreamingError.nonfiniteInput }
-        let action = generationAction(for: block.generation)
+        let action = realtimeGenerationAction(generation, block.generation)
         if action == .ignore {
             increase(\.discardedInputSamples, by: UInt64(block.samples.count))
             return
@@ -55,16 +56,11 @@ public final class RealtimeStreamingEnhancer {
     /// Explicit lifecycle reset. Generations never move backwards; a same-generation
     /// reset preserves accepted-input ordering. Model reset runs before the next push.
     public func reset(generation: UInt64) {
-        switch generationAction(for: generation) {
+        switch realtimeGenerationAction(self.generation, generation) {
         case .ignore: return
         case .keep: discardStream()
         case .replace: advanceGeneration(generation)
         }
-    }
-
-    private func generationAction(for incoming: UInt64) -> RealtimeGenerationAction {
-        let isOlder = generation.map { incoming < $0 } ?? false
-        return realtimeGenerationAction(generation, incoming, isOlder)
     }
 
     private func advanceGeneration(_ next: UInt64) {
@@ -76,7 +72,7 @@ public final class RealtimeStreamingEnhancer {
     }
 
     func observePlayback(_ position: RealtimePlaybackPosition) -> RealtimeGenerationAction {
-        let action = generationAction(for: position.generation)
+        let action = realtimeGenerationAction(generation, position.generation)
         if action == .ignore { return action }
         if action == .replace { advanceGeneration(position.generation) }
         latestPlaybackSample = max(latestPlaybackSample, position.nextSample)
@@ -84,13 +80,11 @@ public final class RealtimeStreamingEnhancer {
     }
 
     var expiredSourcePrefix: UInt64 {
-        let delay = UInt64(configuration.playoutDelaySamples)
-        return latestPlaybackSample > delay ? latestPlaybackSample - delay : 0
+        realtimeExpiredPrefix(latestPlaybackSample, configuration.playoutDelaySamples)
     }
 
     func fullyExpired(start: UInt64) -> Bool {
-        let prefix = expiredSourcePrefix
-        return prefix >= start && prefix - start >= 320
+        realtimeExpiredCount(start, expiredSourcePrefix, 320) == 320
     }
 
     func discardStream() {

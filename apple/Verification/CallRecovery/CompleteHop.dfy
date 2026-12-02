@@ -1,14 +1,13 @@
-include "ClockBounds.dfy"
 include "RealtimeCallPolicy.dfy"
 
-datatype CallBlock<T> = Block(generation: CallWord, start: CallWord, samples: seq<T>)
+datatype CallBlock<T> = Block(generation: SwiftUInt64, start: SwiftUInt64, samples: seq<T>)
 
 // Models the coordinator after a successful, shape-checked push on its serial worker.
 // Only the host clock can change during the push. Samples are opaque renderer outputs.
-method CompleteHop<T>(active: CallWord, observed: CallWord, prior: RealtimeHopState<CallWord>,
-                      pushedStart: CallWord, pending: RealtimePendingInput<T, CallWord>,
-                      prefix: CallWord, rendered: seq<T>)
-    returns (nextID: CallWord, next: RealtimeHopState<CallWord>, backlog: RealtimePendingInput<T, CallWord>,
+method CompleteHop<T>(active: SwiftUInt64, observed: SwiftUInt64, prior: RealtimeHopState<SwiftUInt64>,
+                      pushedStart: SwiftUInt64, pending: RealtimePendingInput<T, SwiftUInt64>,
+                      prefix: SwiftUInt64, rendered: seq<T>)
+    returns (nextID: SwiftUInt64, next: RealtimeHopState<SwiftUInt64>, backlog: RealtimePendingInput<T, SwiftUInt64>,
              publication: Option<CallBlock<T>>)
   requires |rendered| == (if prior.latentStart.Some? then 320 else 0)
   requires prior.latentStart.Some? ==> prior.latentStart.value + |rendered| <= 0xffffffffffffffff
@@ -23,22 +22,22 @@ method CompleteHop<T>(active: CallWord, observed: CallWord, prior: RealtimeHopSt
   ensures observed == active && prior.latentStart.None? ==> publication.None?
   ensures observed == active && prior.latentStart.Some? ==>
       var origin := prior.latentStart.value;
-      var removed := ExpiredSamples(origin, prefix, |rendered|);
-      publication == (if removed < |rendered|
-                      then Some(Block(active, origin + removed, rendered[removed..])) else None)
+      publication == (if prefix <= origin then Some(Block(active, origin, rendered))
+                      else if prefix < origin + |rendered|
+                      then Some(Block(active, prefix, rendered[prefix - origin..])) else None)
 {
   var expected := RealtimeHopState_expectedOutputCount(prior);
   assert |rendered| == expected;
   next := RealtimeHopState_afterPush(prior, pushedStart);
-  var action := realtimeGenerationAction(Some(active), observed, observed < active);
+  var action := realtimeGenerationAction(Some(active), observed);
   nextID, backlog := active, pending;
   if action == replace() {
     nextID := observed;
     backlog := RealtimePendingInput_discard(backlog);
-    next := RealtimeHopState_discarded<CallWord>(false);
+    next := RealtimeHopState_discarded<SwiftUInt64>(false);
   }
   var origin := prior.latentStart;
-  var expired := if origin.Some? then ExpiredSamples(origin.value, prefix, |rendered|) else 0;
+  var expired := if origin.Some? then realtimeExpiredCount(origin.value, prefix, |rendered|) else 0;
   var completion := realtimeCompletionAction(action, active, observed);
   var removed := realtimeDiscardCount(completion, origin.Some?, |rendered|, expired);
   publication := if removed < |rendered|
@@ -47,9 +46,9 @@ method CompleteHop<T>(active: CallWord, observed: CallWord, prior: RealtimeHopSt
 
 // Exercise a real, nonempty in-flight result from A; getting None can only be
 // explained by the call switch when the block was still timely.
-method DiscardOldCompletion<T>(a: CallWord, b: CallWord, origin: CallWord, pushed: CallWord,
-                               oldQueue: RealtimePendingInput<T, CallWord>, prefix: CallWord, oldAudio: seq<T>)
-    returns (active: CallWord, state: RealtimeHopState<CallWord>, backlog: RealtimePendingInput<T, CallWord>,
+method DiscardOldCompletion<T>(a: SwiftUInt64, b: SwiftUInt64, origin: SwiftUInt64, pushed: SwiftUInt64,
+                               oldQueue: RealtimePendingInput<T, SwiftUInt64>, prefix: SwiftUInt64, oldAudio: seq<T>)
+    returns (active: SwiftUInt64, state: RealtimeHopState<SwiftUInt64>, backlog: RealtimePendingInput<T, SwiftUInt64>,
              publication: Option<CallBlock<T>>)
   requires a < b && |oldAudio| == 320 && origin + 320 <= 0xffffffffffffffff
   ensures backlog == MakeRealtimePendingInput([], None)

@@ -39,57 +39,28 @@ outside the formal guarantee.
 
 ## How the proof connects to Swift
 
-The shipping coordinator calls the verified Swift policy at submission, reset
-and inference completion. PR #92 translates its call-ID equality checks, queue
-clearing, delayed-output state and discard count. Call IDs and source positions
-retain their native `UInt64` representation. The Swift adapter supplies the
-result of unsigned ordering and converts an expired sample count to `Int`
-only after clamping it to the output length. [Production policy](../apple/Sources/ReuseStreaming/RealtimeCallPolicy.swift)
-· [Inference completion](../apple/Sources/ReuseStreaming/RealtimeStreamingEnhancer+Processing.swift)
+The worker calls two verified Swift files. The policy compares the actual `UInt64` call IDs and updates the queue and hop state. The clock helpers reject an input interval exactly when its end exceeds `UInt64.max`, calculate which samples have expired, and bound the dropped sample count before converting to `Int`. The PR #92 study supplied the ordering from outside the proof and modeled the clock separately. The `brownfield-ios` workspace checks these implementations directly. [Call policy](../apple/Sources/ReuseStreaming/RealtimeCallPolicy.swift) · [Clock arithmetic](../apple/Sources/ReuseStreaming/RealtimeCallClock.swift) · [Verifier workspace](../apple/Verification/CallRecovery/lemmaswift.toml)
 
-The Dafny harness composes the generated operations in the worker's event
-order. It models the native clock arithmetic over the full unsigned 64-bit
-range and treats renderer output as an arbitrary sequence. On B's second
-successful push the returned block contains that entire sequence, carries B's
-ID, and starts at B's first source position. It also checks any finite
-sequence of older packet IDs after the switch. A small handwritten part models
-the caller appending and removing each fresh hop. The scheduling of callbacks,
-Swift array slicing in the caller and the physical model reset are integration
-boundaries. [Handoff theorem](../apple/Verification/CallRecovery/CallRecovery.dfy)
-· [Publication proof](../apple/Verification/CallRecovery/CompleteHop.dfy)
-· [Fresh input and source positions](../apple/Verification/CallRecovery/FreshIngress.dfy)
-· [Clock arithmetic](../apple/Verification/CallRecovery/ClockBounds.dfy)
+The handwritten Dafny proof calls the translated Swift operations in the worker’s order, including the clock read after inference. It checks any finite sequence of older packet IDs and then the two new hops. It also proves that a partly expired block returns exactly its unexpired suffix at the correct sample position. The proof models queue appends, dequeues and callback order. Changes to those steps in the Swift class need a corresponding review of the harness. [Worker](../apple/Sources/ReuseStreaming/RealtimeStreamingEnhancer+Processing.swift) · [Handoff theorem](../apple/Verification/CallRecovery/CallRecovery.dfy) · [Publication proof](../apple/Verification/CallRecovery/CompleteHop.dfy) · [Input proof](../apple/Verification/CallRecovery/FreshIngress.dfy)
 
 ## Regression checks
 
-The pinned tools verified the shipping Swift policy and the handoff theorems
-with zero errors. Their joint Dafny audit reported zero findings. All 21 native
-coordinator tests passed, and the complete `ReuseStreaming` target typechecked
-for the arm64 iOS Simulator with the pinned MLX dependency.
+The workspace verified the production policy, clock arithmetic and handoff theorems with zero errors and zero Dafny audit findings. All 22 coordinator tests passed, and the complete `ReuseStreaming` target typechecked for the arm64 iOS Simulator.
 
-The native XCTest switches calls during inference with a third A hop still in
-the queue. A and B use distinct audio values and overlapping source positions,
-so timestamps alone cannot distinguish the calls. The test checks that A's
-completed and queued hops are discarded, submits another late A packet, then
-compares every returned B sample with the deterministic renderer's expected
-output. B uses generation `UInt64.max`, and its result is still timely exactly
-at the deadline boundary. [Native handoff test](../apple/Tests/ReuseStreamingTests/RealtimeStreamingCallRecoveryTests.swift)
+One native test switches from A to `UInt64.max` during inference with another A hop queued. It submits a late A packet, then checks every sample and the timestamp of the first block returned for B at its deadline. Another test advances playback from zero to `UInt64.max` during inference. The worker drops exactly 320 samples without overflowing `Int`. [Native tests](../apple/Tests/ReuseStreamingTests/RealtimeStreamingCallRecoveryTests.swift)
 
-The formal runner also tests three temporary changes to the production policy.
-They allow a stale block to be returned, discard a fully eligible new-call
-block, or keep old samples in the queue. Each must fail a postcondition.
-[Proof runner](../apple/Verification/CallRecovery/check.sh)
+The proof runner tried seven deliberate faults, including publishing stale output, retaining A’s queue, dropping B’s eligible block, and accepting a wrapped sample position. Each failed a postcondition. [Proof runner](../apple/Verification/CallRecovery/check.sh)
 
 ## Reproduce
 
 From this case-study checkout on macOS, use the unmodified verifier from
-[LemmaSwift PR #92](https://github.com/midspiral/LemmaSwift/pull/92) and the
+[LemmaSwift’s brownfield-ios branch at 40046d8](https://github.com/midspiral/LemmaSwift/tree/40046d877f0357615e356dfcc13d4670429c19bc) and the
 project's pinned Dafny 4.11.0 / Z3 4.14.1 pair.
 
 ```sh
 verifier_dir=$(mktemp -d)
 git clone https://github.com/midspiral/LemmaSwift.git "$verifier_dir"
-git -C "$verifier_dir" checkout --detach 62cc47f7a9f3481abe405fed8fcdc2bc3e801924
+git -C "$verifier_dir" checkout --detach 40046d877f0357615e356dfcc13d4670429c19bc
 swift build --package-path "$verifier_dir/tools" --product lemmaswift
 sh "$verifier_dir/scripts/install-dafny.sh" "$verifier_dir/dafny-tools"
 export LEMMASWIFT_DAFNY="$verifier_dir/dafny-tools/bin/dafny"
