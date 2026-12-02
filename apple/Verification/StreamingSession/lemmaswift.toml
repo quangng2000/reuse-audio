@@ -1,0 +1,9 @@
+version = 1
+
+[[modules]]
+name = "ReuseStreaming"
+sourceRoot = "../../Sources/ReuseStreaming/Pipeline"
+sources = ["StreamingFrameOperations.swift", "StreamingSessionOutput.swift"]
+integerModel = "swiftChecked"
+proofRoot = "."
+proofFiles = ["FinishOutput.dfy"]

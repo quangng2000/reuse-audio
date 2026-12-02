@@ -95,26 +95,22 @@ public final class RealtimeStreamingEnhancer {
     }
 
     func retainNewestSubmittedHop(_ block: RealtimeAudioBlock, end: UInt64) {
-        // Never concatenate a potentially huge caller block with the existing queue.
-        let fromPending = max(0, 320 - block.samples.count)
-        var newest = Array(pending.samples.suffix(fromPending))
-        newest.append(contentsOf: block.samples.suffix(320))
-        increase(\.discardedInputSamples, by: UInt64(pending.samples.count - fromPending))
-        increase(\.discardedInputSamples, by: UInt64(max(0, block.samples.count - 320)))
+        let newest = realtimeOverflowSuffix(pending.samples, block.samples, end)
+        increase(\.discardedInputSamples, by: UInt64(newest.droppedPending))
+        increase(\.discardedInputSamples, by: UInt64(newest.droppedIncoming))
         if hops.latentStart != nil { increase(\.discardedInputSamples, by: 320) }
-        pending.samples = newest
-        pending.start = end - 320
+        pending.samples = newest.samples
+        pending.start = newest.start
         hops = .discarded(retainingHop: true)
     }
 
     func recoverDeadline() {
-        let start = pending.start! + UInt64(pending.samples.count - 320)
-        let newest = fullyExpired(start: start) ? [] : Array(pending.samples.suffix(320))
-        increase(\.discardedInputSamples, by: UInt64(pending.samples.count - newest.count))
+        let newest = realtimeDeadlineSuffix(pending.samples, pending.start!, expiredSourcePrefix)
+        increase(\.discardedInputSamples, by: UInt64(newest.dropped))
         if hops.latentStart != nil { increase(\.discardedInputSamples, by: 320) }
-        pending.samples = newest
-        pending.start = newest.isEmpty ? nil : start
-        hops = .discarded(retainingHop: !newest.isEmpty)
+        pending.samples = newest.samples
+        pending.start = newest.start
+        hops = .discarded(retainingHop: !newest.samples.isEmpty)
         increase(\.deadlineResets)
     }
 

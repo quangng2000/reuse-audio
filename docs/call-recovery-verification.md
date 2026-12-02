@@ -39,13 +39,28 @@ outside the formal guarantee.
 
 ## How the proof connects to Swift
 
-The worker calls two verified Swift files. The policy compares the actual `UInt64` call IDs and updates the queue and hop state. The clock helpers reject an input interval exactly when its end exceeds `UInt64.max`, calculate which samples have expired, and bound the dropped sample count before converting to `Int`. The PR #92 study supplied the ordering from outside the proof and modeled the clock separately. The `brownfield-ios` workspace checks these implementations directly. [Call policy](../apple/Sources/ReuseStreaming/RealtimeCallPolicy.swift) · [Clock arithmetic](../apple/Sources/ReuseStreaming/RealtimeCallClock.swift) · [Verifier workspace](../apple/Verification/CallRecovery/lemmaswift.toml)
+The worker calls verified Swift code for generation ordering, queue clearing,
+clock arithmetic, and selecting the samples to publish. The clock helpers
+reject input when its exclusive end exceeds `UInt64.max`. The publication
+helper bounds the discarded count before converting to `Int`, slices the real
+output, and returns the original source timestamp of the first retained sample.
+[Call policy](../apple/Sources/ReuseStreaming/RealtimeCallPolicy.swift) ·
+[Clock arithmetic](../apple/Sources/ReuseStreaming/RealtimeCallClock.swift) ·
+[Published output](../apple/Sources/ReuseStreaming/RealtimeOutput.swift)
 
-The handwritten Dafny proof calls the translated Swift operations in the worker’s order, including the clock read after inference. It checks any finite sequence of older packet IDs and then the two new hops. It also proves that a partly expired block returns exactly its unexpired suffix at the correct sample position. The proof models queue appends, dequeues and callback order. Changes to those steps in the Swift class need a corresponding review of the harness. [Worker](../apple/Sources/ReuseStreaming/RealtimeStreamingEnhancer+Processing.swift) · [Handoff theorem](../apple/Verification/CallRecovery/CallRecovery.dfy) · [Publication proof](../apple/Verification/CallRecovery/CompleteHop.dfy) · [Input proof](../apple/Verification/CallRecovery/FreshIngress.dfy)
+The handwritten Dafny proof calls the translated Swift in the worker’s order
+and checks any finite sequence of older packet IDs followed by the two new
+hops. The deadline theorem gives the exact suffix returned for each effective
+playback position observed after inference. The harness models callback order,
+queue appends, and dequeues. Changes to those steps in Swift need a review of
+the harness. [Handoff theorem](../apple/Verification/CallRecovery/CallRecovery.dfy)
+· [Deadline theorem](../apple/Verification/CallRecovery/PlaybackDeadline.dfy)
 
 ## Regression checks
 
-The workspace verified the production policy, clock arithmetic and handoff theorems with zero errors and zero Dafny audit findings. All 22 coordinator tests passed, and the complete `ReuseStreaming` target typechecked for the arm64 iOS Simulator.
+The workspace verified the production policy, clock arithmetic, publication, and
+handoff theorems with zero errors and zero Dafny audit findings. All 24 native
+coordinator tests passed.
 
 One native test switches from A to `UInt64.max` during inference with another A hop queued. It submits a late A packet, then checks every sample and the timestamp of the first block returned for B at its deadline. Another test advances playback from zero to `UInt64.max` during inference. The worker drops exactly 320 samples without overflowing `Int`. [Native tests](../apple/Tests/ReuseStreamingTests/RealtimeStreamingCallRecoveryTests.swift)
 

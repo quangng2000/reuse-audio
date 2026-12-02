@@ -36,7 +36,7 @@ datatype InFlight<T> = Old(id: SwiftUInt64, origin: SwiftUInt64, pushed: SwiftUI
                            pending: RealtimePendingInput<T, SwiftUInt64>, rendered: seq<T>)
 datatype FreshAudio<T> = Audio(firstHop: seq<T>, secondHop: seq<T>, renderedFirst: seq<T>)
 
-method RecoverNewCall<T>(previous: InFlight<T>, b: SwiftUInt64, first: SwiftUInt64, late: seq<SwiftUInt64>,
+method RecoverNewCall<T(==)>(previous: InFlight<T>, b: SwiftUInt64, first: SwiftUInt64, late: seq<SwiftUInt64>,
                          clocks: seq<SwiftUInt64>, delay: SwiftInt, capacity: SwiftInt, audio: FreshAudio<T>)
     returns (publication: Option<CallBlock<T>>, resetsBeforeFirst: nat)
   requires previous.id < b && previous.origin + 320 <= 0xffffffffffffffff && |previous.rendered| == 320

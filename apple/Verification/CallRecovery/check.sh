@@ -15,7 +15,7 @@ sources="$scratch/Sources/ReuseStreaming"
 mkdir -p "$proofs" "$scratch/Sources"
 ln -s "$production" "$sources"
 config="$proofs/lemmaswift.toml"
-cp "$here/lemmaswift.toml" "$here"/{FreshIngress,CompleteHop,CallRecovery}.dfy "$proofs/"
+cp "$here/lemmaswift.toml" "$here"/{FreshIngress,CompleteHop,CallRecovery,PlaybackDeadline}.dfy "$proofs/"
 "$verifier" check --config "$config"
 "$dafny_bin" audit "$proofs/dfyconfig.toml" | tee "$scratch/audit.txt"
 grep -Fxq 'Dafny auditor completed with 0 findings' "$scratch/audit.txt"
@@ -24,7 +24,7 @@ grep -Fxq 'Dafny auditor completed with 0 findings' "$scratch/audit.txt"
 # and every theorem still participate in the same checked module.
 unlink "$sources"
 mkdir "$sources"
-cp "$production/RealtimeCallPolicy.swift" "$production/RealtimeCallClock.swift" "$sources/"
+cp "$production"/{RealtimeCallPolicy,RealtimeCallClock,RealtimeOutput}.swift "$sources/"
 require_postcondition_failure() {
     local file=$1 name=$2
     if "$verifier" check --config "$config" > "$scratch/mutation.log" 2>&1; then
@@ -53,10 +53,12 @@ check_mutation() {
     cp "$production/$file.swift" "$sources/$file.swift"
 }
 
-check_mutation RealtimeCallPolicy PublishStaleAudio \
-    '    if observation != .keep || !hasOrigin { return outputCount }' \
-    '    if !hasOrigin { return outputCount }'
-check_mutation RealtimeCallPolicy DropHealthyAudio '    return expired' '    return outputCount'
+check_mutation RealtimeOutput PublishStaleAudio \
+    '    guard observation == .keep, let origin else { return RealtimeOutput(samples: [], start: nil) }' \
+    '    guard let origin else { return RealtimeOutput(samples: [], start: nil) }'
+check_mutation RealtimeOutput DropHealthyAudio \
+    '    guard expired < output.count else { return RealtimeOutput(samples: [], start: nil) }' \
+    '    guard expired != 0 && expired < output.count else { return RealtimeOutput(samples: [], start: nil) }'
 check_mutation RealtimeCallPolicy KeepOldQueue '        samples = []' '        // Leave the old samples queued.'
 check_mutation RealtimeCallPolicy AcceptOlderGeneration \
     '    if incoming < active { return .ignore }' '    if incoming < active { return .keep }'

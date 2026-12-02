@@ -1,0 +1,9 @@
+version = 1
+
+[[modules]]
+name = "ReuseStreamingBacklog"
+sourceRoot = "../../Sources/ReuseStreaming"
+sources = ["RealtimeCallClock.swift", "RealtimeBacklog.swift"]
+integerModel = "swiftChecked"
+proofRoot = "."
+proofFiles = ["Backlog.dfy"]

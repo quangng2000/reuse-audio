@@ -72,14 +72,3 @@ struct RealtimeHopState<Position: Equatable> {
         latentStart == nil ? 0 : 320
     }
 }
-
-//@ verify
-//@ requires 0 <= expired && expired <= outputCount
-//@ ensures 0 <= \result && \result <= outputCount
-//@ ensures (observation != .keep || !hasOrigin) ==> \result == outputCount
-//@ ensures observation == .keep && hasOrigin ==> \result == expired
-func realtimeDiscardCount(_ observation: RealtimeGenerationAction, _ hasOrigin: Bool,
-                          _ outputCount: Int, _ expired: Int) -> Int {
-    if observation != .keep || !hasOrigin { return outputCount }
-    return expired
-}

@@ -48,13 +48,10 @@ extension RealtimeStreamingEnhancer {
         hops = hops.afterPush(start: pushedStart)
         increase(\.processedHops)
         let observation = observeCompletion(after, startedIn: pushedGeneration)
-        let prefix = expiredSourcePrefix
-        let expired = outputStart.map { realtimeExpiredCount($0, prefix, output.count) } ?? 0
-        let removed = realtimeDiscardCount(observation, outputStart != nil, output.count, expired)
-        increase(\.discardedOutputSamples, by: UInt64(removed))
-        guard let outputStart, removed < output.count else { return nil }
-        return RealtimeAudioBlock(samples: Array(output.dropFirst(removed)),
-                                  startSample: outputStart + UInt64(removed), generation: pushedGeneration)
+        let retained = realtimeOutput(observation, outputStart, expiredSourcePrefix, output)
+        increase(\.discardedOutputSamples, by: UInt64(output.count - retained.samples.count))
+        guard let start = retained.start else { return nil }
+        return RealtimeAudioBlock(samples: retained.samples, startSample: start, generation: pushedGeneration)
     }
 
     private func observeCompletion(_ position: RealtimePlaybackPosition,

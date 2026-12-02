@@ -1,0 +1,110 @@
+{
+  "machine": "Apple M4 Pro, 20 GPU cores",
+  "operating_system": "Version 15.7.3 (Build 24G419)",
+  "xcode": "16.4",
+  "mlx_swift": "0.29.1",
+  "build": "Release",
+  "backend": "MLX / Metal",
+  "precision": "float32",
+  "thermal_state": "nominal in all trials",
+  "low_power_mode": false,
+  "streaming": {
+    "input_sha256": "60970186f5cfc7d039f9e689bad9f2c8ddd064d35844c52bc66ca0feb34bef08",
+    "model_sha256": "6eac4e8cc721f99a22cde7eac3c9f8e2826ced5dc8a4234fd1977de1ec0d3ade",
+    "samples": 96053,
+    "sample_rate": 16000,
+    "duration_seconds": 6.0033125,
+    "lookahead_frames": 0,
+    "timed_chunk_size": 320,
+    "parity_chunk_sizes": [
+      197,
+      1,
+      641,
+      37,
+      997
+    ],
+    "odd_chunk_pattern_matches_default_bitwise": true,
+    "all_outputs_finite_and_original_length": true,
+    "four_variant_max_absolute_sample_difference": 7.636845111846924e-08,
+    "eight_variant_max_absolute_sample_difference": 1.2852251529693604e-07,
+    "variants": {
+      "4-standard": {
+        "frames": 604,
+        "p50_ms": 3.80425,
+        "p95_ms": 4.54575,
+        "p99_ms": 4.846208,
+        "maximum_ms": 5.285,
+        "realtime_factor": 0.197983,
+        "frames_over_20ms": 0,
+        "wall_seconds_by_trial": [
+          1.155982,
+          1.221128
+        ],
+        "pcm_sha256": "44df464483c1dd506ec3824d76030c2f4d30b690ef2635c92bdaf31a225b6769"
+      },
+      "4-unoptimized": {
+        "frames": 604,
+        "p50_ms": 5.231917,
+        "p95_ms": 6.761125,
+        "p99_ms": 8.602708,
+        "maximum_ms": 10.494792,
+        "realtime_factor": 0.276893,
+        "frames_over_20ms": 0,
+        "wall_seconds_by_trial": [
+          1.625389,
+          1.699163
+        ],
+        "pcm_sha256": "216ee7d719567449d212ddf44e93c4241fb78ec67dee51fc23a7b8abab36616c"
+      },
+      "8-standard": {
+        "frames": 604,
+        "p50_ms": 4.375,
+        "p95_ms": 5.272375,
+        "p99_ms": 5.611917,
+        "maximum_ms": 6.102792,
+        "realtime_factor": 0.228818,
+        "frames_over_20ms": 0,
+        "wall_seconds_by_trial": [
+          1.41978,
+          1.327548
+        ],
+        "pcm_sha256": "cd01af1e2dfae5ca69a30a100fbe769cb1d14242e134af2a2718b4f1f2ddb21b"
+      },
+      "8-specialized": {
+        "frames": 604,
+        "p50_ms": 4.388667,
+        "p95_ms": 5.260875,
+        "p99_ms": 5.494125,
+        "maximum_ms": 6.7075,
+        "realtime_factor": 0.230327,
+        "frames_over_20ms": 0,
+        "wall_seconds_by_trial": [
+          1.366063,
+          1.399386
+        ],
+        "pcm_sha256": "a0a51407574593e709befea591cc4285fcdf59f213461a67a4b65f5319492204"
+      }
+    }
+  },
+  "offline_smoke": {
+    "fixture": "synthetic chirp; no speech",
+    "model_sha256": "06badaf4029b297f97f7fe48d62990b48d5482608210df577354e0d4e0ed70e1",
+    "samples": 64000,
+    "sample_rate": 16000,
+    "all_finite": true,
+    "processing_seconds": 2.601017
+  },
+  "live_handoff_smoke": {
+    "clock_method": "deterministic scripted playback snapshots",
+    "discarded_input_samples": 960,
+    "generation_switches": 1,
+    "model_layers": 4,
+    "model_resets": 2,
+    "new_audio_matches_fresh_bitwise": true,
+    "new_audio_samples": 320,
+    "new_start_sample": 0,
+    "old_audio_discarded": 320,
+    "passed": true,
+    "processed_hops": 4
+  }
+}

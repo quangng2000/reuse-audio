@@ -1,10 +1,11 @@
 include "RealtimeCallPolicy.dfy"
+include "RealtimeOutput.dfy"
 
 datatype CallBlock<T> = Block(generation: SwiftUInt64, start: SwiftUInt64, samples: seq<T>)
 
 // Models the coordinator after a successful, shape-checked push on its serial worker.
 // Only the host clock can change during the push. Samples are opaque renderer outputs.
-method CompleteHop<T>(active: SwiftUInt64, observed: SwiftUInt64, prior: RealtimeHopState<SwiftUInt64>,
+method CompleteHop<T(==)>(active: SwiftUInt64, observed: SwiftUInt64, prior: RealtimeHopState<SwiftUInt64>,
                       pushedStart: SwiftUInt64, pending: RealtimePendingInput<T, SwiftUInt64>,
                       prefix: SwiftUInt64, rendered: seq<T>)
     returns (nextID: SwiftUInt64, next: RealtimeHopState<SwiftUInt64>, backlog: RealtimePendingInput<T, SwiftUInt64>,
@@ -36,17 +37,14 @@ method CompleteHop<T>(active: SwiftUInt64, observed: SwiftUInt64, prior: Realtim
     backlog := RealtimePendingInput_discard(backlog);
     next := RealtimeHopState_discarded<SwiftUInt64>(false);
   }
-  var origin := prior.latentStart;
-  var expired := if origin.Some? then realtimeExpiredCount(origin.value, prefix, |rendered|) else 0;
   var completion := realtimeCompletionAction(action, active, observed);
-  var removed := realtimeDiscardCount(completion, origin.Some?, |rendered|, expired);
-  publication := if removed < |rendered|
-                 then Some(Block(active, origin.value + removed, rendered[removed..])) else None;
+  var retained := realtimeOutput(completion, prior.latentStart, prefix, rendered);
+  publication := if retained.start.Some? then Some(Block(active, retained.start.value, retained.samples)) else None;
 }
 
 // Exercise a real, nonempty in-flight result from A; getting None can only be
 // explained by the call switch when the block was still timely.
-method DiscardOldCompletion<T>(a: SwiftUInt64, b: SwiftUInt64, origin: SwiftUInt64, pushed: SwiftUInt64,
+method DiscardOldCompletion<T(==)>(a: SwiftUInt64, b: SwiftUInt64, origin: SwiftUInt64, pushed: SwiftUInt64,
                                oldQueue: RealtimePendingInput<T, SwiftUInt64>, prefix: SwiftUInt64, oldAudio: seq<T>)
     returns (active: SwiftUInt64, state: RealtimeHopState<SwiftUInt64>, backlog: RealtimePendingInput<T, SwiftUInt64>,
              publication: Option<CallBlock<T>>)

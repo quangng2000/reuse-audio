@@ -3,7 +3,7 @@ version = 1
 [[modules]]
 name = "ReuseStreaming"
 sourceRoot = "../../Sources/ReuseStreaming"
-sources = ["RealtimeCallPolicy.swift", "RealtimeCallClock.swift"]
+sources = ["RealtimeCallPolicy.swift", "RealtimeCallClock.swift", "RealtimeOutput.swift"]
 integerModel = "swiftChecked"
 proofRoot = "."
-proofFiles = ["FreshIngress.dfy", "CompleteHop.dfy", "CallRecovery.dfy"]
+proofFiles = ["FreshIngress.dfy", "CompleteHop.dfy", "CallRecovery.dfy", "PlaybackDeadline.dfy"]
